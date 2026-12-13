@@ -7,6 +7,11 @@ click>=8.1.0
 blinker>=1.9.0
 itsdangerous>=2.2.0
 MarkupSafe>=3.0.0
+python-dotenv>=1.0.0
+
+# Database (MongoDB Atlas)
+pymongo>=4.10.0
+dnspython>=2.7.0
 
 # Browser Automation & Anti-Detection
 selenium>=4.25.0

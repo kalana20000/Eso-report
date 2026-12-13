@@ -7,6 +7,8 @@ from flask import Flask, jsonify, render_template, request, Response
 from database import (
     delete_check_by_id,
     get_check_by_id,
+    get_db_backend,
+    get_db_status,
     get_recent_checks,
     init_db,
     save_check_result,
@@ -23,18 +25,27 @@ rank_tracker = GoogleRankTracker(headless=True)
 @app.route("/health")
 def health():
     """Healthcheck endpoint for cloud deployments."""
-    return jsonify({"status": "ok"})
+    db_status = get_db_status()
+    return jsonify({"status": "ok", "database": db_status})
 
 
 @app.route("/")
 def index():
     """Render the main SEO rank tracker web dashboard."""
-    recent_checks = get_recent_checks(limit=15)
+    db_error = ""
+    try:
+        recent_checks = get_recent_checks(limit=15)
+    except Exception as exc:
+        recent_checks = []
+        db_error = str(exc)
+
     server_has_serper_key = bool(os.environ.get("SERPER_API_KEY", "").strip())
     return render_template(
         "index.html",
         recent_checks=recent_checks,
         server_has_serper_key=server_has_serper_key,
+        db_backend=get_db_backend(),
+        db_error=db_error,
     )
 
 
@@ -90,9 +101,12 @@ def api_check_rank():
     if not result.get("success"):
         return jsonify(result), 500
 
-    # Save to SQLite database
-    record_id = save_check_result(result)
-    result["id"] = record_id
+    # Save to active database (MongoDB Atlas or SQLite)
+    try:
+        record_id = save_check_result(result)
+        result["id"] = record_id
+    except Exception as exc:
+        result["db_error"] = f"Result fetched, but database save failed: {exc}"
 
     return jsonify(result)
 
@@ -101,11 +115,14 @@ def api_check_rank():
 def api_history():
     """Returns past rank checks."""
     limit = int(request.args.get("limit", 50))
-    checks = get_recent_checks(limit=limit)
+    try:
+        checks = get_recent_checks(limit=limit)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Database error: {exc}", "history": []}), 500
     return jsonify({"success": True, "history": checks})
 
 
-@app.route("/api/check/<int:record_id>", methods=["GET"])
+@app.route("/api/check/<record_id>", methods=["GET"])
 def api_get_check(record_id):
     """Returns details and full SERP results of a previous check."""
     record = get_check_by_id(record_id)
@@ -114,14 +131,14 @@ def api_get_check(record_id):
     return jsonify({"success": True, "check": record})
 
 
-@app.route("/api/check/<int:record_id>", methods=["DELETE"])
+@app.route("/api/check/<record_id>", methods=["DELETE"])
 def api_delete_check(record_id):
     """Deletes a record from history."""
     deleted = delete_check_by_id(record_id)
     return jsonify({"success": deleted})
 
 
-@app.route("/export/csv/<int:record_id>")
+@app.route("/export/csv/<record_id>")
 def export_csv(record_id):
     """Generates a downloadable CSV report of the SERP results for an audit."""
     record = get_check_by_id(record_id)
@@ -161,7 +178,7 @@ def export_csv(record_id):
     )
 
 
-@app.route("/export/json/<int:record_id>")
+@app.route("/export/json/<record_id>")
 def export_json(record_id):
     """Returns full check details as downloadable JSON."""
     record = get_check_by_id(record_id)

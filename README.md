@@ -71,6 +71,12 @@ Cloud server IPs are frequently rate-limited or blocked by Google CAPTCHAs (`/so
 2. Either paste it into the **Serper.dev API Key** input in the UI, or set the `SERPER_API_KEY` environment variable on your hosting platform (e.g., Railway Variables).
 3. When `SERPER_API_KEY` is present, GeoRank uses Serper's Google Search API automatically; otherwise it falls back to the built-in headless Chrome browser.
 
+### 4. Persistent Cloud Database (MongoDB Atlas)
+By default, rank history uses local SQLite (`rank_tracker.db`), which resets on ephemeral container redeploys. To store rank checks permanently in **MongoDB Atlas**:
+1. In MongoDB Atlas → **Network Access**, allow `0.0.0.0/0` so Railway/cloud containers can connect.
+2. Copy your Atlas connection string (`mongodb+srv://<user>:<password>@...`).
+3. Set `MONGODB_URI` in your `.env` file or Railway **Variables** (optionally `MONGODB_DB=georank_seo` and `MONGODB_COLLECTION=rank_checks`).
+
 ---
 
 ## 💻 Command Line Interface (CLI)
