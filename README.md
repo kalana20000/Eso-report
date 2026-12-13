@@ -63,7 +63,13 @@ http://127.0.0.1:5000
 2. Enter your **Search Location** (e.g., `Colombo, Sri Lanka` or click one of the quick chips).
 3. Enter your **Target Website** (e.g., `snippetsofwonders.com` or `coffee.lk`).
 4. Select your **Search Depth** (Top 10, Top 20, Top 30, Top 50, Top 100).
-5. Click **Check Google Placing**!
+5. Click **Scan All Pages for Target**!
+
+### 3. Recommended for Cloud Deployments (Railway, Render, Fly.io)
+Cloud server IPs are frequently rate-limited or blocked by Google CAPTCHAs (`/sorry/index`). To guarantee fast, accurate results on cloud hosts:
+1. Get a free API key from **[serper.dev](https://serper.dev)**.
+2. Either paste it into the **Serper.dev API Key** input in the UI, or set the `SERPER_API_KEY` environment variable on your hosting platform (e.g., Railway Variables).
+3. When `SERPER_API_KEY` is present, GeoRank uses Serper's Google Search API automatically; otherwise it falls back to the built-in headless Chrome browser.
 
 ---
 
@@ -84,7 +90,8 @@ python cli.py -k "plumber near me" -l "Austin, Texas, United States" -t "example
 - `-l, --location`: Canonical location string (e.g., `"Austin, Texas, United States"` or `"London, UK"`) (Required)
 - `-t, --target`: Website domain or URL to find (Required)
 - `-n, --max-results`: Number of organic results to inspect (default: `30`)
-- `-c, --country`: 2-letter ISO country code override (`us`, `lk`, `uk`, `ca`, `au`, etc.)
+- `-c, --country`: 2-letter ISO country code override (`us`, `lk`, `gb`, `ca`, `au`, etc.)
+- `--api-key`: Optional Serper.dev API key (or set `SERPER_API_KEY`)
 - `--json`: Format output as JSON
 
 ---

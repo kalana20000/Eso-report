@@ -21,7 +21,8 @@ def main():
     parser.add_argument("-l", "--location", required=True, help="Geographical location (e.g. 'Colombo, Sri Lanka' or 'Austin, Texas, United States')")
     parser.add_argument("-t", "--target", required=True, help="Target website or domain to rank (e.g. 'coffee.lk' or 'example.com')")
     parser.add_argument("-n", "--max-results", type=int, default=50, help="Maximum number of organic results to inspect across pages (default: 50)")
-    parser.add_argument("-c", "--country", default=None, help="2-letter country code override (gl), e.g. 'lk', 'us', 'uk'")
+    parser.add_argument("-c", "--country", default=None, help="2-letter country code override (gl), e.g. 'lk', 'us', 'gb'")
+    parser.add_argument("--api-key", default=None, help="Optional Serper.dev API key (or set SERPER_API_KEY env var)")
     parser.add_argument("--json", action="store_true", help="Output results in JSON format")
 
     args = parser.parse_args()
@@ -45,7 +46,8 @@ def main():
         location=args.location,
         target_website=args.target,
         max_results=args.max_results,
-        country_code=args.country
+        country_code=args.country,
+        serper_api_key=args.api_key
     )
 
     if not result.get("success"):
@@ -82,7 +84,9 @@ def main():
         print(f"⚠️  NOT FOUND in Top {result['total_extracted']} organic results across {result.get('pages_scanned', 1)} pages.")
         print(f"💡 Target '{args.target}' did not appear in any of the scanned pages.")
 
-    print(f"\n⏱️  Duration: {result['duration_seconds']}s | Pages Scanned: {result.get('pages_scanned', 1)} | Total Results: {result['total_extracted']}")
+    if result.get("serp_warning"):
+        print(f"[WARNING] {result['serp_warning']}")
+    print(f"\n⏱️  Engine: {result.get('engine', 'browser')} | Duration: {result['duration_seconds']}s | Pages Scanned: {result.get('pages_scanned', 1)} | Total Results: {result['total_extracted']}")
     print("-" * 70)
     print("Sample Top SERP Placings:")
     for item in result["results"][:15]:

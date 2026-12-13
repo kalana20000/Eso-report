@@ -4,7 +4,7 @@ import sqlite3
 from datetime import datetime
 from typing import Dict, List, Optional
 
-DB_FILE = os.path.join(os.path.dirname(__file__), "rank_tracker.db")
+DB_FILE = os.environ.get("DB_PATH") or os.path.join(os.path.dirname(__file__), "rank_tracker.db")
 
 
 def get_connection() -> sqlite3.Connection:
@@ -34,6 +34,8 @@ def init_db():
                 matched_title TEXT,
                 total_extracted INTEGER,
                 duration_seconds REAL,
+                engine TEXT DEFAULT 'browser',
+                serp_warning TEXT DEFAULT '',
                 results_json TEXT
             )
         """)
@@ -47,6 +49,10 @@ def init_db():
             cursor.execute("ALTER TABLE rank_checks ADD COLUMN appearances_count INTEGER DEFAULT 0")
         if "all_appearances_json" not in columns:
             cursor.execute("ALTER TABLE rank_checks ADD COLUMN all_appearances_json TEXT")
+        if "engine" not in columns:
+            cursor.execute("ALTER TABLE rank_checks ADD COLUMN engine TEXT DEFAULT 'browser'")
+        if "serp_warning" not in columns:
+            cursor.execute("ALTER TABLE rank_checks ADD COLUMN serp_warning TEXT DEFAULT ''")
             
     conn.close()
 
@@ -61,8 +67,9 @@ def save_check_result(data: Dict) -> int:
             INSERT INTO rank_checks (
                 created_at, keyword, location, country_code, target_website,
                 target_found, rank, page, appearances_count, all_appearances_json,
-                matched_url, matched_title, total_extracted, duration_seconds, results_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                matched_url, matched_title, total_extracted, duration_seconds,
+                engine, serp_warning, results_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -79,6 +86,8 @@ def save_check_result(data: Dict) -> int:
                 matched.get("title") or "",
                 data.get("total_extracted", 0),
                 data.get("duration_seconds", 0.0),
+                data.get("engine") or "browser",
+                data.get("serp_warning") or "",
                 json.dumps(data.get("results", [])),
             ),
         )
@@ -95,7 +104,8 @@ def get_recent_checks(limit: int = 50) -> List[Dict]:
         """
         SELECT id, created_at, keyword, location, country_code, target_website,
                target_found, rank, page, appearances_count, all_appearances_json,
-               matched_url, matched_title, total_extracted, duration_seconds
+               matched_url, matched_title, total_extracted, duration_seconds,
+               engine, serp_warning
         FROM rank_checks
         ORDER BY id DESC
         LIMIT ?

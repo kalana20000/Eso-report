@@ -58,7 +58,7 @@
                     <div class="chips-container">
                         <span class="chip" onclick="setLocation('Colombo, Sri Lanka', 'lk')">🇱🇰 Colombo</span>
                         <span class="chip" onclick="setLocation('New York, New York, United States', 'us')">🇺🇸 New York</span>
-                        <span class="chip" onclick="setLocation('London, England, United Kingdom', 'uk')">🇬🇧 London</span>
+                        <span class="chip" onclick="setLocation('London, England, United Kingdom', 'gb')">🇬🇧 London</span>
                         <span class="chip" onclick="setLocation('Sydney, New South Wales, Australia', 'au')">🇦🇺 Sydney</span>
                         <span class="chip" onclick="setLocation('Toronto, Ontario, Canada', 'ca')">🇨🇦 Toronto</span>
                     </div>
@@ -93,6 +93,27 @@
                         <label class="form-label" for="country_code">Country Code (gl)</label>
                         <input type="text" id="country_code" name="country_code" placeholder="Auto-detected"
                             class="form-input form-input-plain" style="text-transform: uppercase;">
+                    </div>
+                </div>
+
+                <!-- Optional Serper.dev API Key -->
+                <div class="form-group">
+                    <label class="form-label" for="serper_api_key">
+                        Serper.dev API Key
+                        {% if server_has_serper_key %}
+                            <span style="color: var(--emerald-dark); font-size: 10px; font-weight: 800; text-transform: none;">(Server key active)</span>
+                        {% else %}
+                            <span style="color: var(--text-muted); font-size: 10px; font-weight: 600; text-transform: none;">(Recommended on Cloud)</span>
+                        {% endif %}
+                    </label>
+                    <div class="input-wrapper">
+                        <span class="input-icon">⚡</span>
+                        <input type="password" id="serper_api_key" name="serper_api_key"
+                            placeholder="{% if server_has_serper_key %}Configured on server (optional override){% else %}Paste free key from serper.dev (saved locally){% endif %}"
+                            class="form-input" autocomplete="off">
+                    </div>
+                    <div class="form-help">
+                        Prevents Google cloud IP CAPTCHAs / wrong results. Leave blank to use built-in browser mode.
                     </div>
                 </div>
 
@@ -143,6 +164,12 @@
             <button onclick="demoFill()" class="btn-secondary" style="margin: 0 auto; padding: 8px 16px;">
                 ⚡ Load Quick Demo (Coffee in Colombo)
             </button>
+        </div>
+
+        <!-- Inline Error Box -->
+        <div id="errorBox" class="hidden" style="background: var(--rose-light); border: 1px solid #fecdd3; color: #9f1239; border-radius: var(--radius-lg); padding: 18px 22px;">
+            <div style="font-weight: 800; font-size: 14px; margin-bottom: 4px;">⚠️ Search Could Not Complete</div>
+            <div id="errorBoxMsg" style="font-size: 13px; line-height: 1.5;"></div>
         </div>
 
         <!-- Result Container -->
@@ -272,17 +299,36 @@
 <script>
     let currentResults = [];
 
+    function escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    // Restore saved Serper API key from browser localStorage
+    (function restoreSavedKey() {
+        try {
+            const saved = localStorage.getItem('georank_serper_key');
+            if (saved) {
+                document.getElementById('serper_api_key').value = saved;
+            }
+        } catch (e) {}
+    })();
+
     function setLocation(loc, gl) {
         document.getElementById('location').value = loc;
         document.getElementById('country_code').value = gl;
     }
 
     function demoFill() {
-        document.getElementById('keyword').value = 'best coffee colombo';
-        document.getElementById('location').value = 'Colombo, Sri Lanka';
-        document.getElementById('target_website').value = 'snippetsofwonders.com';
-        document.getElementById('country_code').value = 'lk';
-        document.getElementById('max_results').value = '50';
+        document.getElementById('keyword').value = 'Today Movers Ltd';
+        document.getElementById('location').value = 'London, England, United Kingdom';
+        document.getElementById('target_website').value = 'todaymoversltd.co.uk';
+        document.getElementById('country_code').value = 'gb';
+        document.getElementById('max_results').value = '30';
     }
 
     document.getElementById('rankForm').addEventListener('submit', async function(e) {
@@ -293,6 +339,15 @@
         const target = document.getElementById('target_website').value.trim();
         const maxResults = document.getElementById('max_results').value;
         const countryCode = document.getElementById('country_code').value.trim();
+        const serperApiKey = document.getElementById('serper_api_key').value.trim();
+
+        try {
+            if (serperApiKey) {
+                localStorage.setItem('georank_serper_key', serperApiKey);
+            } else {
+                localStorage.removeItem('georank_serper_key');
+            }
+        } catch (err) {}
 
         if (!keyword || !location || !target) {
             alert('Please fill out all required fields.');
@@ -301,13 +356,17 @@
 
         const submitBtn = document.getElementById('submitBtn');
         const statusBox = document.getElementById('statusBox');
+        const errorBox = document.getElementById('errorBox');
+        errorBox.classList.add('hidden');
 
         submitBtn.disabled = true;
         submitBtn.innerHTML = '<span>⏳ Deep Scanning Google SERP Pages...</span>';
 
         statusBox.classList.remove('hidden');
         document.getElementById('statusTitle').innerText = 'Scanning Google SERP (' + location + ')...';
-        document.getElementById('statusDesc').innerText = 'Paging through results up to Top ' + maxResults + ' to detect all appearances...';
+        document.getElementById('statusDesc').innerText = serperApiKey
+            ? 'Fetching real-time localized Google SERP via Serper API...'
+            : 'Paging through results up to Top ' + maxResults + ' to detect all appearances...';
 
         try {
             const resp = await fetch('/api/check', {
@@ -318,21 +377,24 @@
                     location: location,
                     target_website: target,
                     max_results: parseInt(maxResults),
-                    country_code: countryCode
+                    country_code: countryCode,
+                    serper_api_key: serperApiKey
                 })
             });
 
             const data = await resp.json();
 
             if (!resp.ok || !data.success) {
-                alert('Search failed: ' + (data.error || 'Unknown error occurred.'));
+                errorBox.classList.remove('hidden');
+                document.getElementById('errorBoxMsg').innerText = data.error || 'Unknown error occurred.';
                 return;
             }
 
             renderResults(data);
             refreshHistory();
         } catch (err) {
-            alert('Network error while requesting rank check: ' + err.message);
+            errorBox.classList.remove('hidden');
+            document.getElementById('errorBoxMsg').innerText = 'Network error while requesting rank check: ' + err.message;
         } finally {
             submitBtn.disabled = false;
             submitBtn.innerHTML = `
@@ -351,6 +413,7 @@
 
     function renderResults(data) {
         document.getElementById('emptyState').classList.add('hidden');
+        document.getElementById('errorBox').classList.add('hidden');
         const container = document.getElementById('resultContainer');
         container.classList.remove('hidden');
 
@@ -369,6 +432,10 @@
         const banner = document.getElementById('rankBanner');
         const count = data.appearances_count || (data.target_found ? 1 : 0);
         const apps = data.all_appearances || (data.matched_item ? [data.matched_item] : []);
+        const engineLabel = data.engine === 'serper' ? '⚡ Serper Google API' : '🌐 Headless Browser';
+        const warningHtml = data.serp_warning
+            ? `<div style="margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: rgba(0,0,0,0.25); font-size: 12px;">⚠️ ${escapeHtml(data.serp_warning)}</div>`
+            : '';
 
         if (data.target_found && data.rank) {
             banner.className = 'result-banner found';
@@ -381,10 +448,10 @@
                             📋 All ${count} Detected Appearances Across Results:
                         </div>
                         <div style="display: flex; flex-direction: column; gap: 6px;">
-                            ${apps.map((a, i) => `
+                            ${apps.map((a) => `
                                 <div style="background: rgba(255,255,255,0.15); padding: 6px 10px; border-radius: 6px; font-size: 11px;">
                                     <strong>#${a.rank}</strong> (Page ${a.page}): 
-                                    <a href="${a.url}" target="_blank" style="color: #fff; text-decoration: underline; font-weight: 600;">${a.title}</a>
+                                    <a href="${escapeHtml(a.url)}" target="_blank" style="color: #fff; text-decoration: underline; font-weight: 600;">${escapeHtml(a.title)}</a>
                                 </div>
                             `).join('')}
                         </div>
@@ -393,8 +460,8 @@
             } else if (data.matched_item) {
                 appearancesHtml = `
                     <div class="matched-details">
-                        <div><strong>Matched Page:</strong> <a href="${data.matched_item.url}" target="_blank" class="matched-url-link">${data.matched_item.url}</a></div>
-                        <div style="opacity: 0.9; margin-top: 3px;">"${data.matched_item.title}"</div>
+                        <div><strong>Matched Page:</strong> <a href="${escapeHtml(data.matched_item.url)}" target="_blank" class="matched-url-link">${escapeHtml(data.matched_item.url)}</a></div>
+                        <div style="opacity: 0.9; margin-top: 3px;">"${escapeHtml(data.matched_item.title)}"</div>
                     </div>
                 `;
             }
@@ -403,7 +470,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                     <div class="result-tag">🎉 Target Found: ${count} Appearance${count > 1 ? 's' : ''}</div>
                     <span style="font-size: 11px; background: rgba(0,0,0,0.2); padding: 3px 8px; border-radius: 4px;">
-                        Scanned ${data.total_extracted} results in ${data.duration_seconds}s
+                        ${engineLabel} • ${data.total_extracted} results in ${data.duration_seconds}s
                     </span>
                 </div>
 
@@ -413,23 +480,29 @@
                 </div>
 
                 <div class="result-summary-text">
-                    Target <strong>${data.target_website}</strong> appears <strong>${count} time${count > 1 ? 's' : ''}</strong> across ${data.total_extracted} organic placings scanned for "<em>${data.keyword}</em>" in <strong>${data.location}</strong>.
+                    Target <strong>${escapeHtml(data.target_website)}</strong> appears <strong>${count} time${count > 1 ? 's' : ''}</strong> across ${data.total_extracted} organic placings scanned for "<em>${escapeHtml(data.keyword)}</em>" in <strong>${escapeHtml(data.location)}</strong>.
                 </div>
 
+                ${warningHtml}
                 ${appearancesHtml}
             `;
         } else {
             banner.className = 'result-banner not-found';
             banner.innerHTML = `
-                <div class="result-tag">⚠️ Target Not Found Anywhere</div>
-                <div class="result-rank-row">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <div class="result-tag">⚠️ Target Not Found Anywhere</div>
+                    <span style="font-size: 11px; background: rgba(0,0,0,0.2); padding: 3px 8px; border-radius: 4px;">
+                        ${engineLabel} • ${data.total_extracted} results in ${data.duration_seconds}s
+                    </span>
+                </div>
+                <div class="result-rank-row" style="margin-top: 8px;">
                     <span class="result-rank-num">0 Matches</span>
                     <span class="result-rank-page">Scanned ${data.total_extracted} Results</span>
                 </div>
                 <div class="result-summary-text">
-                    Target <strong>${data.target_website}</strong> did not appear anywhere in all ${data.total_extracted} organic placings scanned for "<em>${data.keyword}</em>" in <strong>${data.location}</strong>.
-                    (Scanned in ${data.duration_seconds}s)
+                    Target <strong>${escapeHtml(data.target_website)}</strong> did not appear anywhere in all ${data.total_extracted} organic placings scanned for "<em>${escapeHtml(data.keyword)}</em>" in <strong>${escapeHtml(data.location)}</strong>.
                 </div>
+                ${warningHtml}
             `;
         }
 
@@ -466,16 +539,16 @@
                 </td>
                 <td>
                     <div class="result-title">
-                        ${item.title}
+                        ${escapeHtml(item.title)}
                         ${item.is_target ? '<span class="target-tag">🎯 Target Match</span>' : ''}
                     </div>
-                    ${item.snippet ? `<div class="result-snippet">${item.snippet}</div>` : ''}
+                    ${item.snippet ? `<div class="result-snippet">${escapeHtml(item.snippet)}</div>` : ''}
                 </td>
                 <td>
-                    <div class="result-domain" title="${item.display_url || item.url}">
-                        ${item.display_url || item.url}
+                    <div class="result-domain" title="${escapeHtml(item.display_url || item.url)}">
+                        ${escapeHtml(item.display_url || item.url)}
                     </div>
-                    <a href="${item.url}" target="_blank" class="result-visit-link">
+                    <a href="${escapeHtml(item.url)}" target="_blank" class="result-visit-link">
                         Visit Link ↗
                     </a>
                 </td>

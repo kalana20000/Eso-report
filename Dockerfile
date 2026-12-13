@@ -68,5 +68,5 @@ COPY . /app/
 
 EXPOSE 8080
 
-# Run Flask app (reads $PORT dynamically from cloud platform or defaults to 5000)
-CMD ["python", "app.py"]
+# Run Flask app via Gunicorn (reads $PORT dynamically from cloud platform or defaults to 8080)
+CMD ["sh", "-c", "gunicorn --bind 0.0.0.0:${PORT:-8080} --workers 1 --threads 4 --timeout 120 app:app"]

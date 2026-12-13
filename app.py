@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import os
 from flask import Flask, jsonify, render_template, request, Response
 
 from database import (
@@ -19,11 +20,22 @@ init_db()
 rank_tracker = GoogleRankTracker(headless=True)
 
 
+@app.route("/health")
+def health():
+    """Healthcheck endpoint for cloud deployments."""
+    return jsonify({"status": "ok"})
+
+
 @app.route("/")
 def index():
     """Render the main SEO rank tracker web dashboard."""
     recent_checks = get_recent_checks(limit=15)
-    return render_template("index.html", recent_checks=recent_checks)
+    server_has_serper_key = bool(os.environ.get("SERPER_API_KEY", "").strip())
+    return render_template(
+        "index.html",
+        recent_checks=recent_checks,
+        server_has_serper_key=server_has_serper_key,
+    )
 
 
 @app.route("/api/check", methods=["POST"])
@@ -40,15 +52,19 @@ def api_check_rank():
     }
     """
     if request.is_json:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
     else:
         data = request.form
 
-    keyword = data.get("keyword", "").strip()
-    location = data.get("location", "").strip()
-    target_website = data.get("target_website", "").strip()
-    max_results = int(data.get("max_results", 30))
-    country_code = data.get("country_code", "").strip() or None
+    keyword = (data.get("keyword") or "").strip()
+    location = (data.get("location") or "").strip()
+    target_website = (data.get("target_website") or "").strip()
+    try:
+        max_results = min(max(int(data.get("max_results", 30)), 10), 100)
+    except (TypeError, ValueError):
+        max_results = 30
+    country_code = (data.get("country_code") or "").strip() or None
+    serper_api_key = (data.get("serper_api_key") or "").strip() or None
 
     if not keyword:
         return jsonify({"success": False, "error": "Keyword is required"}), 400
@@ -68,6 +84,7 @@ def api_check_rank():
         target_website=target_website,
         max_results=max_results,
         country_code=country_code,
+        serper_api_key=serper_api_key,
     )
 
     if not result.get("success"):
@@ -160,7 +177,6 @@ def export_json(record_id):
 
 
 if __name__ == "__main__":
-    import os
     port = int(os.environ.get("PORT", 8080))
     print(f"\n🚀 Starting SEO Rank Tracker Flask Server on port {port} ...")
     app.run(host="0.0.0.0", port=port, debug=False)
